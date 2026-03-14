@@ -1,0 +1,53 @@
+# docker-compose.yml — local development / testing
+#
+# Usage:
+#   # Web server (no S3 — files stored locally in /tmp/prophet_jobs):
+#   docker compose up
+#
+#   # With S3 (create a .env file with S3_BUCKET=<bucket>):
+#   docker compose --env-file .env up
+#
+#   # Standalone CLI inside the container:
+#   docker compose run --rm prophet \
+#     perl /app/ProphET_standalone.pl \
+#       --fasta_in /data/genome.fasta \
+#       --gff_in   /data/genome.gff \
+#       --outdir   /data/out
+
+version: "3.9"
+
+services:
+  prophet:
+    build: .
+    image: prophet:latest
+    container_name: prophet_web
+    ports:
+      - "8000:8000"
+    environment:
+      # S3 integration (leave blank to use local disk only)
+      - S3_BUCKET=${S3_BUCKET:-}
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      # If running on EC2 with an instance role, credentials are picked up
+      # automatically.  For local dev, you can also set:
+      # - AWS_ACCESS_KEY_ID=...
+      # - AWS_SECRET_ACCESS_KEY=...
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - PROPHET_DIR=/app
+      - WORK_DIR=/tmp/prophet_jobs
+    volumes:
+      # Mount a host directory for job scratch space (optional but useful
+      # for inspecting raw output without going through the API):
+      - prophet_jobs:/tmp/prophet_jobs
+      # Mount local genome data for CLI usage:
+      - ./data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  prophet_jobs:

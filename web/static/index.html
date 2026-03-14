@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProphET — Prophage Estimation Tool</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6f9;
+      color: #24292e;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 760px; margin: 0 auto; }
+
+    header { margin-bottom: 2rem; }
+    header h1 { font-size: 1.8rem; color: #0969da; }
+    header p  { margin-top: .4rem; color: #57606a; font-size: .95rem; }
+
+    .card {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .card h2 { font-size: 1.05rem; margin-bottom: 1rem; color: #24292e; }
+
+    label { display: block; font-size: .875rem; font-weight: 600; margin-bottom: .3rem; }
+    label span { font-weight: 400; color: #57606a; }
+
+    input[type="file"],
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: .45rem .7rem;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      font-size: .9rem;
+      background: #f6f8fa;
+      margin-bottom: 1rem;
+    }
+    input[type="file"]:focus,
+    input[type="text"]:focus,
+    input[type="number"]:focus { outline: 2px solid #0969da; background: #fff; }
+
+    .row { display: flex; gap: 1rem; }
+    .row > * { flex: 1; }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      background: #0969da;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: .55rem 1.2rem;
+      font-size: .95rem;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    button:hover  { background: #0860ca; }
+    button:disabled { background: #8c959f; cursor: not-allowed; }
+
+    /* Status panel */
+    #status-panel { display: none; }
+
+    .status-badge {
+      display: inline-block;
+      padding: .2rem .6rem;
+      border-radius: 20px;
+      font-size: .8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .badge-queued   { background: #ddf4ff; color: #0969da; }
+    .badge-running  { background: #fff8c5; color: #9a6700; }
+    .badge-completed{ background: #dafbe1; color: #1a7f37; }
+    .badge-failed   { background: #ffebe9; color: #cf222e; }
+
+    .progress-bar-wrap {
+      background: #eaeef2;
+      border-radius: 4px;
+      height: 6px;
+      margin: .8rem 0;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #0969da;
+      border-radius: 4px;
+      transition: width .4s;
+      width: 0%;
+    }
+    .progress-bar.indeterminate {
+      animation: indeterminate 1.4s linear infinite;
+      width: 40%;
+    }
+    @keyframes indeterminate {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+
+    .job-meta { font-size: .8rem; color: #57606a; margin-top: .5rem; }
+
+    /* Results table */
+    .result-list { list-style: none; }
+    .result-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: .5rem 0;
+      border-bottom: 1px solid #eaeef2;
+      font-size: .9rem;
+    }
+    .result-list li:last-child { border-bottom: none; }
+    .result-list a {
+      color: #0969da;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .result-list a:hover { text-decoration: underline; }
+
+    .file-icon {
+      margin-right: .4rem;
+      font-size: .9rem;
+    }
+
+    /* Error box */
+    .error-box {
+      background: #ffebe9;
+      border: 1px solid #f5c6cb;
+      border-radius: 6px;
+      padding: .75rem 1rem;
+      font-family: monospace;
+      font-size: .8rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-top: .75rem;
+    }
+
+    /* Stdout log */
+    details summary { cursor: pointer; font-size: .85rem; color: #57606a; margin-top: .75rem; }
+    .log-box {
+      background: #f6f8fa;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      padding: .75rem;
+      font-family: monospace;
+      font-size: .75rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 250px;
+      overflow-y: auto;
+      margin-top: .4rem;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: #24292e;
+      color: #fff;
+      padding: .6rem 1rem;
+      border-radius: 6px;
+      font-size: .85rem;
+      opacity: 0;
+      transition: opacity .3s;
+      pointer-events: none;
+      z-index: 100;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>ProphET</h1>
+    <p>Prophage Estimation Tool — identify prophage sequences in bacterial genomes</p>
+  </header>
+
+  <!-- Submit form -->
+  <div class="card" id="form-card">
+    <h2>Submit a new job</h2>
+
+    <label>Genome FASTA <span>(required)</span></label>
+    <input type="file" id="fasta-file" accept=".fasta,.fa,.fna,.txt" />
+
+    <label>GFF3 annotation <span>(required)</span></label>
+    <input type="file" id="gff-file" accept=".gff,.gff3,.txt" />
+
+    <label>tRNA GFF3 <span>(optional — if tRNAs are in a separate file)</span></label>
+    <input type="file" id="trna-file" accept=".gff,.gff3,.txt" />
+
+    <div class="row">
+      <div>
+        <label>E-value cutoff <span>(default: 0.00001)</span></label>
+        <input type="text" id="evalue" value="0.00001" placeholder="0.00001" />
+      </div>
+      <div>
+        <label>Window size (bp) <span>(min 1000, default: 10000)</span></label>
+        <input type="number" id="window" value="10000" min="1000" step="1000" />
+      </div>
+    </div>
+
+    <button id="submit-btn" onclick="submitJob()">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zm.25 4.75a.75.75 0 0 0-1.5 0v4.5l-1.72-1.72a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l3-3a.75.75 0 0 0-1.06-1.06L8.25 9.25v-4.5z"/>
+      </svg>
+      Run ProphET
+    </button>
+  </div>
+
+  <!-- Status / results panel -->
+  <div class="card" id="status-panel">
+    <h2>
+      Job status
+      <span id="status-badge" class="status-badge badge-queued" style="margin-left:.5rem">queued</span>
+    </h2>
+    <div class="job-meta">
+      Job ID: <code id="job-id-display"></code>
+      &nbsp;|&nbsp; Started: <span id="job-started"></span>
+      &nbsp;|&nbsp; Updated: <span id="job-updated"></span>
+    </div>
+
+    <div class="progress-bar-wrap">
+      <div class="progress-bar indeterminate" id="progress-bar"></div>
+    </div>
+
+    <!-- Results -->
+    <div id="results-section" style="display:none">
+      <p style="font-size:.9rem;margin-bottom:.6rem;color:#1a7f37;font-weight:600">
+        Analysis complete — <span id="result-count"></span> output file(s)
+      </p>
+      <ul class="result-list" id="result-list"></ul>
+
+      <details id="log-details" style="display:none">
+        <summary>Show pipeline log</summary>
+        <div class="log-box" id="log-box"></div>
+      </details>
+    </div>
+
+    <!-- Error -->
+    <div id="error-section" style="display:none">
+      <p style="font-size:.9rem;color:#cf222e;font-weight:600">Job failed</p>
+      <div class="error-box" id="error-box"></div>
+    </div>
+
+    <div style="margin-top:1rem">
+      <button onclick="resetForm()" style="background:#57606a">
+        Submit another job
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let _pollTimer = null;
+
+  function toast(msg, ms = 3000) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  async function submitJob() {
+    const fasta = document.getElementById('fasta-file').files[0];
+    const gff   = document.getElementById('gff-file').files[0];
+    if (!fasta || !gff) {
+      toast('Please select a FASTA file and a GFF file.');
+      return;
+    }
+
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
+
+    const fd = new FormData();
+    fd.append('fasta_file', fasta);
+    fd.append('gff_file',   gff);
+
+    const trna = document.getElementById('trna-file').files[0];
+    if (trna) fd.append('gff_trna_file', trna);
+
+    fd.append('evalue_cutoff', document.getElementById('evalue').value);
+    fd.append('window_size',   document.getElementById('window').value);
+
+    try {
+      const resp = await fetch('/api/jobs', { method: 'POST', body: fd });
+      if (!resp.ok) {
+        const err = await resp.text();
+        throw new Error(`Server error ${resp.status}: ${err}`);
+      }
+      const { job_id } = await resp.json();
+      showStatusPanel(job_id);
+      pollJob(job_id);
+    } catch (e) {
+      toast(`Submission failed: ${e.message}`, 6000);
+      btn.disabled = false;
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zm.25 4.75a.75.75 0 0 0-1.5 0v4.5l-1.72-1.72a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l3-3a.75.75 0 0 0-1.06-1.06L8.25 9.25v-4.5z"/></svg> Run ProphET`;
+    }
+  }
+
+  function showStatusPanel(jobId) {
+    document.getElementById('form-card').style.display = 'none';
+    const panel = document.getElementById('status-panel');
+    panel.style.display = 'block';
+    document.getElementById('job-id-display').textContent = jobId;
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('error-section').style.display = 'none';
+  }
+
+  function pollJob(jobId) {
+    if (_pollTimer) clearTimeout(_pollTimer);
+    _pollTimer = setTimeout(async () => {
+      try {
+        const resp = await fetch(`/api/jobs/${jobId}`);
+        if (!resp.ok) { pollJob(jobId); return; }
+        const job = await resp.json();
+        updateUI(job);
+        if (job.status === 'queued' || job.status === 'running') {
+          pollJob(jobId);
+        }
+      } catch (_) {
+        pollJob(jobId);   // retry silently on network hiccup
+      }
+    }, 4000);
+  }
+
+  function updateUI(job) {
+    const badge   = document.getElementById('status-badge');
+    const bar     = document.getElementById('progress-bar');
+
+    badge.textContent = job.status;
+    badge.className   = `status-badge badge-${job.status}`;
+
+    document.getElementById('job-started').textContent = fmtDate(job.created_at);
+    document.getElementById('job-updated').textContent = fmtDate(job.updated_at);
+
+    if (job.status === 'completed') {
+      bar.classList.remove('indeterminate');
+      bar.style.width = '100%';
+      bar.style.background = '#1a7f37';
+      showResults(job);
+    } else if (job.status === 'failed') {
+      bar.classList.remove('indeterminate');
+      bar.style.width = '100%';
+      bar.style.background = '#cf222e';
+      showError(job);
+    }
+  }
+
+  function showResults(job) {
+    const sec = document.getElementById('results-section');
+    sec.style.display = 'block';
+    document.getElementById('result-count').textContent = (job.results || []).length;
+
+    const ul = document.getElementById('result-list');
+    ul.innerHTML = '';
+    (job.results || []).forEach(f => {
+      const icon = f.name.endsWith('.svg') ? '🗺️' :
+                   f.name.endsWith('.fas') || f.name.endsWith('.fasta') ? '🧬' : '📄';
+      ul.insertAdjacentHTML('beforeend',
+        `<li><span><span class="file-icon">${icon}</span>${f.name}</span>
+             <a href="${f.url}" download="${f.name}">Download</a></li>`
+      );
+    });
+
+    if (job.stdout) {
+      document.getElementById('log-details').style.display = 'block';
+      document.getElementById('log-box').textContent = job.stdout;
+    }
+  }
+
+  function showError(job) {
+    document.getElementById('error-section').style.display = 'block';
+    document.getElementById('error-box').textContent = job.error || 'Unknown error.';
+  }
+
+  function resetForm() {
+    if (_pollTimer) clearTimeout(_pollTimer);
+    document.getElementById('form-card').style.display = 'block';
+    document.getElementById('status-panel').style.display = 'none';
+    document.getElementById('submit-btn').disabled = false;
+    document.getElementById('submit-btn').innerHTML =
+      `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zm.25 4.75a.75.75 0 0 0-1.5 0v4.5l-1.72-1.72a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l3-3a.75.75 0 0 0-1.06-1.06L8.25 9.25v-4.5z"/></svg> Run ProphET`;
+    document.getElementById('fasta-file').value = '';
+    document.getElementById('gff-file').value   = '';
+    document.getElementById('trna-file').value  = '';
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso + 'Z');
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+</script>
+</body>
+</html>
